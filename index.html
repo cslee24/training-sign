@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>연수 명부 서명</title>
+<style>
+  :root { --ink:#1d2a2e; --sub:#5f6f73; --line:#d5dfe2; --main:#2f6f7a; --main2:#e6f0f2; --bg:#f5f8f9; --ok:#2e7d4f; --err:#b3261e; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:-apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:18px 18px 14px; }
+  .tag { font-size:12px; color:var(--main); font-weight:700; letter-spacing:.02em; }
+  h1 { font-size:20px; margin:4px 0 2px; line-height:1.35; }
+  #when { font-size:14px; color:var(--sub); }
+  .admin { background:#fff4e5; color:#8a4b00; font-size:13px; padding:8px 18px; border-bottom:1px solid #f1d7b0; }
+  main { padding:16px; max-width:560px; margin:0 auto; }
+  section[hidden] { display:none !important; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .center { text-align:center; }
+  .muted { color:var(--sub); font-size:14px; }
+  input[type=text], input[type=search] { width:100%; font-size:17px; padding:12px 14px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  input:focus { outline:2px solid var(--main); border-color:transparent; }
+  label { display:block; font-size:14px; color:var(--sub); margin:12px 0 6px; }
+  button { font:inherit; font-size:16px; border:0; border-radius:10px; padding:13px 16px; cursor:pointer; }
+  .primary { background:var(--main); color:#fff; font-weight:700; width:100%; }
+  .primary:disabled { background:#9bb3b8; }
+  .ghost { background:#fff; color:var(--main); border:1px solid var(--line); width:100%; }
+  .link { background:none; color:var(--sub); padding:10px 0; font-size:14px; }
+  .row { display:flex; gap:10px; margin-top:12px; }
+  .row > * { flex:1; }
+  .stack > * + * { margin-top:10px; }
+  .dept { font-size:13px; font-weight:700; color:var(--sub); margin:16px 2px 6px; }
+  .grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+  .person { background:#fff; border:1px solid var(--line); color:var(--ink); padding:12px 4px; font-size:16px; width:100%; }
+  .person.signed { background:#eef2f3; color:#9aa7aa; }
+  .person.signed small { display:block; font-size:11px; color:var(--ok); }
+  .who { font-size:15px; color:var(--sub); margin-bottom:10px; }
+  .who b { font-size:22px; color:var(--ink); margin-left:6px; }
+  .padwrap { position:relative; background:#fff; border:2px dashed #a9bcc0; border-radius:12px; overflow:hidden; }
+  canvas { display:block; width:100%; touch-action:none; }
+  .hint[hidden] { display:none; }
+  .hint { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#b9c6c9; font-size:18px; pointer-events:none; }
+  .done-icon { width:64px; height:64px; border-radius:50%; background:#e3f3ea; color:var(--ok); font-size:36px; line-height:64px; margin:4px auto 10px; }
+  .big { font-size:22px; font-weight:700; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); max-width:92%; background:#222; color:#fff; padding:12px 16px; border-radius:10px; font-size:14px; line-height:1.5; opacity:0; transition:opacity .2s; pointer-events:none; z-index:9; }
+  #toast.show { opacity:1; }
+  #toast.err { background:var(--err); }
+  .spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--main); border-radius:50%; animation:spin 1s linear infinite; margin:30px auto 10px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+<header>
+  <div class="tag">연수 참여 명부</div>
+  <h1 id="title">불러오는 중…</h1>
+  <div id="when"></div>
+</header>
+<div id="adminBar" class="admin" hidden>관리자 대리서명 모드 — 중복 제한과 마감이 적용되지 않습니다.</div>
+
+<main>
+  <section id="vLoading" class="center"><div class="spinner"></div><div class="muted">명단을 불러오는 중입니다</div></section>
+
+  <section id="vError" hidden><div class="card center"><p id="errMsg" class="big" style="font-size:17px"></p></div></section>
+
+  <section id="vClosed" hidden><div class="card center"><p class="big">서명이 마감되었습니다</p><p class="muted">서명이 필요하면 연수 담당자에게 말씀해 주세요.</p></div></section>
+
+  <section id="vDone" hidden>
+    <div class="card center">
+      <div class="done-icon">✓</div>
+      <div class="big"><span id="doneName"></span> 님</div>
+      <div class="muted" style="margin-top:4px">서명이 완료되었습니다 · <span id="doneTime"></span></div>
+    </div>
+    <div class="stack" style="margin-top:14px">
+      <button id="btnRedo" class="ghost">서명 다시 하기</button>
+      <button id="btnCancel" class="ghost" style="color:var(--err)">서명 취소 (이름을 잘못 골랐을 때)</button>
+    </div>
+  </section>
+
+  <section id="vPick" hidden>
+    <input id="q" type="search" placeholder="이름 검색" autocomplete="off">
+    <div id="list"></div>
+    <div style="margin-top:20px"><button id="btnOther" class="ghost">명단에 제 이름이 없어요</button></div>
+  </section>
+
+  <section id="vNew" hidden>
+    <div class="card">
+      <div class="big" style="font-size:18px">명단에 없는 분 서명</div>
+      <label for="newDept">소속 (선택)</label>
+      <input id="newDept" type="text" maxlength="20" placeholder="예) 외부강사, 교육청">
+      <label for="newName">이름</label>
+      <input id="newName" type="text" maxlength="20" placeholder="이름">
+      <div style="margin-top:16px"><button id="btnNewNext" class="primary">서명하러 가기</button></div>
+    </div>
+    <button class="link back">← 명단으로 돌아가기</button>
+  </section>
+
+  <section id="vSign" hidden>
+    <div class="who"><span id="signDept"></span><b id="signName"></b></div>
+    <div class="padwrap"><canvas id="pad"></canvas><div class="hint" id="hint">여기에 서명하세요</div></div>
+    <div class="row">
+      <button id="btnClear" class="ghost">지우기</button>
+      <button id="btnSubmit" class="primary" disabled>제출</button>
+    </div>
+    <button class="link back">← 이름 다시 고르기</button>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+/* ▼▼▼ 여기만 수정하세요: Apps Script 배포 주소(/exec 로 끝남) ▼▼▼ */
+var API_URL = 'https://script.google.com/macros/s/AKfycbw-QerbX89iCo5O1WV34byAkSB94R6zN4dK6hQQw0AkJ8YvB-3Ujwx3jfmcOVc9bmmR/exec';
+/* ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲ */
+
+var params = new URLSearchParams(location.search);
+var BOOT = { t: params.get('t') || '', key: params.get('key') || '' };
+var TOKEN_KEY = 'trainingSignDeviceToken';
+var state = { data: null, sel: null, mine: null, token: getToken() };
+
+function $(id) { return document.getElementById(id); }
+function show(id) {
+  ['vLoading','vError','vClosed','vDone','vPick','vNew','vSign'].forEach(function (v) { $(v).hidden = (v !== id); });
+  window.scrollTo(0, 0);
+  if (id === 'vSign') setTimeout(sizePad, 0);
+}
+function toast(msg, isErr) {
+  var t = $('toast'); t.textContent = msg; t.className = 'show' + (isErr ? ' err' : '');
+  clearTimeout(t._h); t._h = setTimeout(function () { t.className = ''; }, isErr ? 5000 : 2500);
+}
+function fatal(msg) { $('errMsg').textContent = msg; show('vError'); }
+
+function getToken() {
+  var t = '';
+  try {
+    t = localStorage.getItem(TOKEN_KEY) || '';
+    if (!t) { t = makeId(); localStorage.setItem(TOKEN_KEY, t); }
+  } catch (e) {
+    t = window.__tmpToken || (window.__tmpToken = makeId());
+  }
+  return t;
+}
+function makeId() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  var a = new Uint8Array(16); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach(function (_, i) { a[i] = Math.random() * 256; });
+  return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+}
+
+// 구글 로그인 정보(쿠키)를 보내지 않도록 credentials:'omit' — 계정이 여러 개 로그인된 휴대폰에서도 동작
+var ACTIONS = { apiInit: 'init', apiSubmit: 'submit', apiCancel: 'cancel' };
+function call(fn, args, ok) {
+  var body;
+  if (fn === 'apiSubmit') { body = Object.assign({}, args[0]); }
+  else { body = { t: args[0], token: args[1], key: args[2] || '' }; }
+  body.action = ACTIONS[fn];
+  fetch(API_URL, {
+    method: 'POST',
+    credentials: 'omit',
+    redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body)
+  }).then(function (r) {
+    if (!r.ok) throw new Error('서버 응답 ' + r.status);
+    return r.json();
+  }).then(ok).catch(function (err) {
+    setBusy(false);
+    var msg = '연결 오류: ' + (err && err.message ? err.message : err) + ' — 잠시 후 다시 시도해 주세요.';
+    if ($('vLoading').hidden) toast(msg, true); else fatal(msg);
+  });
+}
+
+// ───── 초기 로딩
+function load() {
+  if (/여기에_배포ID/.test(API_URL)) { fatal('index.html 안의 API_URL을 Apps Script 배포 주소로 바꿔 주세요.'); return; }
+  if (!BOOT.t) { fatal('잘못된 주소입니다. QR 코드를 다시 찍어 주세요.'); return; }
+  call('apiInit', [BOOT.t, state.token, BOOT.key], function (res) {
+    if (!res || !res.ok) { fatal(res ? res.msg : '불러오기에 실패했습니다.'); return; }
+    state.data = res;
+    $('title').textContent = res.title; document.title = res.title + ' 서명';
+    $('when').textContent = res.when;
+    $('adminBar').hidden = !res.isAdmin;
+    state.mine = res.mine;
+    route();
+  });
+}
+function route() {
+  var d = state.data;
+  if (!d.open && !d.isAdmin) { show('vClosed'); return; }
+  if (state.mine) { renderDone(); return; }
+  renderList(); show('vPick');
+}
+
+// ───── 명단
+function renderList() {
+  var q = $('q').value.replace(/\s/g, '');
+  var box = $('list'); box.innerHTML = '';
+  var groups = [], byDept = {};
+  state.data.people.forEach(function (p) {
+    if (q && p.name.replace(/\s/g, '').indexOf(q) < 0) return;
+    var key = p.dept || '기타';
+    if (!byDept[key]) { byDept[key] = []; groups.push(key); }
+    byDept[key].push(p);
+  });
+  if (!groups.length) { box.innerHTML = '<p class="muted center" style="margin-top:24px">검색 결과가 없습니다.</p>'; return; }
+  groups.forEach(function (g) {
+    var h = document.createElement('div'); h.className = 'dept'; h.textContent = g; box.appendChild(h);
+    var grid = document.createElement('div'); grid.className = 'grid';
+    byDept[g].forEach(function (p) {
+      var b = document.createElement('button');
+      b.className = 'person' + (p.signed ? ' signed' : '');
+      b.textContent = p.name;
+      if (p.signed) { var s = document.createElement('small'); s.textContent = '서명 완료'; b.appendChild(s); }
+      b.onclick = function () { pick(p); };
+      grid.appendChild(b);
+    });
+    box.appendChild(grid);
+  });
+}
+function pick(p) {
+  if (p.signed && !state.data.isAdmin) {
+    toast('"' + p.name + '" 님은 이미 서명했습니다. 본인이 맞는데 서명한 적이 없다면 담당자에게 말씀해 주세요.', true);
+    return;
+  }
+  if (p.signed && state.data.isAdmin && !confirm(p.name + ' 님의 기존 서명을 새 서명으로 바꿀까요?')) return;
+  state.sel = { no: p.no, dept: p.dept, name: p.name };
+  openSign();
+}
+
+// ───── 완료 화면
+function renderDone() {
+  $('doneName').textContent = state.mine.name;
+  $('doneTime').textContent = (state.mine.time || '').slice(5, 16).replace('-', '/');
+  var open = state.data.open;
+  $('btnRedo').hidden = !open; $('btnCancel').hidden = !open;
+  show('vDone');
+}
+
+// ───── 서명 패드
+var pad = $('pad'), ctx = pad.getContext('2d'), drawing = false, points = 0, last = null;
+function sizePad() {
+  var w = pad.parentNode.clientWidth;
+  var h = Math.round(w * 0.42);
+  var dpr = window.devicePixelRatio || 1;
+  pad.style.height = h + 'px';
+  pad.width = Math.round(w * dpr); pad.height = Math.round(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111'; ctx.lineWidth = Math.max(3.5, w / 90);
+  clearPad();
+}
+function clearPad() {
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, pad.width, pad.height); ctx.restore();
+  points = 0; $('hint').hidden = false; $('btnSubmit').disabled = true;
+}
+function pos(e) { var r = pad.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+pad.addEventListener('pointerdown', function (e) {
+  e.preventDefault(); pad.setPointerCapture(e.pointerId);
+  drawing = true; last = pos(e); $('hint').hidden = true;
+  ctx.beginPath(); ctx.arc(last.x, last.y, ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fillStyle = '#111'; ctx.fill();
+});
+pad.addEventListener('pointermove', function (e) {
+  if (!drawing) return; e.preventDefault();
+  var p = pos(e);
+  ctx.beginPath(); ctx.moveTo(last.x, last.y);
+  var mx = (last.x + p.x) / 2, my = (last.y + p.y) / 2;
+  ctx.quadraticCurveTo(last.x, last.y, mx, my); ctx.lineTo(p.x, p.y); ctx.stroke();
+  last = p; points++;
+  if (points > 8) $('btnSubmit').disabled = false;
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { pad.addEventListener(ev, function () { drawing = false; }); });
+window.addEventListener('resize', function () { if (!$('vSign').hidden && points === 0) sizePad(); });
+
+function exportSig() {
+  // 서명 부분만 잘라 300x120 PNG로 축소
+  var w = pad.width, h = pad.height, img = ctx.getImageData(0, 0, w, h).data;
+  var minX = w, minY = h, maxX = -1, maxY = -1;
+  for (var y = 0; y < h; y += 2) for (var x = 0; x < w; x += 2) {
+    if (img[(y * w + x) * 4 + 3] > 0) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+  }
+  if (maxX < 0) return '';
+  var m = Math.round(ctx.lineWidth * (window.devicePixelRatio || 1)) + 4;
+  minX = Math.max(0, minX - m); minY = Math.max(0, minY - m); maxX = Math.min(w, maxX + m); maxY = Math.min(h, maxY + m);
+  var sw = maxX - minX, sh = maxY - minY;
+  var OW = 300, OH = 120, s = Math.min(OW / sw, OH / sh, 1.5);
+  var out = document.createElement('canvas'); out.width = OW; out.height = OH;
+  var o = out.getContext('2d');
+  o.drawImage(pad, minX, minY, sw, sh, (OW - sw * s) / 2, (OH - sh * s) / 2, sw * s, sh * s);
+  return out.toDataURL('image/png');
+}
+
+function openSign() {
+  $('signDept').textContent = state.sel.dept || '';
+  $('signName').textContent = state.sel.name + ' 님';
+  show('vSign');
+}
+function setBusy(b) { $('btnSubmit').disabled = b; $('btnSubmit').textContent = b ? '저장 중…' : '제출'; }
+
+$('btnClear').onclick = clearPad;
+$('btnSubmit').onclick = function () {
+  var sig = exportSig();
+  if (!sig) { toast('서명을 해 주세요.', true); return; }
+  setBusy(true);
+  var req = { t: BOOT.t, key: BOOT.key, token: state.token, sig: sig };
+  if (state.sel.no) req.no = state.sel.no; else { req.newName = state.sel.name; req.newDept = state.sel.newDept || ''; }
+  call('apiSubmit', [req], function (res) {
+    setBusy(false);
+    if (!res || !res.ok) { toast(res ? res.msg : '저장에 실패했습니다.', true); return; }
+    if (state.data.isAdmin) {
+      toast(res.mine.name + ' 님 서명을 저장했습니다.');
+      $('q').value = ''; reload(); return;
+    }
+    state.mine = res.mine; renderDone();
+  });
+};
+
+$('btnRedo').onclick = function () {
+  state.sel = { no: state.mine.no, dept: state.mine.dept, name: state.mine.name };
+  openSign();
+};
+$('btnCancel').onclick = function () {
+  if (!confirm(state.mine.name + ' 님 서명을 취소할까요?\n취소 후 이름을 다시 골라 서명할 수 있습니다.')) return;
+  call('apiCancel', [BOOT.t, state.token], function (res) {
+    if (!res || !res.ok) { toast(res ? res.msg : '취소에 실패했습니다.', true); return; }
+    toast('서명을 취소했습니다.'); state.mine = null; reload();
+  });
+};
+function reload() {
+  call('apiInit', [BOOT.t, state.token, BOOT.key], function (res) {
+    if (!res || !res.ok) { fatal(res ? res.msg : '불러오기에 실패했습니다.'); return; }
+    state.data = res; state.mine = res.mine; route();
+  });
+}
+
+$('q').oninput = renderList;
+$('btnOther').onclick = function () { show('vNew'); $('newName').focus(); };
+$('btnNewNext').onclick = function () {
+  var name = $('newName').value.replace(/\s+/g, ' ').trim();
+  var dept = $('newDept').value.replace(/\s+/g, ' ').trim();
+  if (!name) { toast('이름을 입력해 주세요.', true); return; }
+  var hit = state.data.people.filter(function (p) { return p.name.replace(/\s/g, '') === name.replace(/\s/g, ''); })[0];
+  if (hit) { toast('"' + hit.name + '" 님은 명단에 있습니다. 목록에서 골라 주세요.', true); $('q').value = hit.name; renderList(); show('vPick'); return; }
+  state.sel = { no: null, dept: dept || '명부 외', newDept: dept, name: name };
+  openSign();
+};
+Array.prototype.forEach.call(document.querySelectorAll('.back'), function (b) {
+  b.onclick = function () { renderList(); show('vPick'); };
+});
+
+load();
+</script>
+</body>
+</html>
